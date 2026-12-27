@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ko" data-ver="6">
+<html lang="ko" data-ver="7">
 <head>
 <meta charset="utf-8">
 <title>만화 제작소</title>
@@ -260,9 +260,13 @@ const bubble=(c,b)=>{const cx=b.x+b.w/2,cy=b.y+b.h/2,rx=b.w/2,ry=b.h/2,sh=[];
   if(b.k==='think'){E(cx,cy,rx*.84,ry*.82);for(let i=0;i<10;i++){const a=i*Math.PI/5;E(cx+Math.cos(a)*rx*.74,cy+Math.sin(a)*ry*.7,rx*.27,ry*.31)}}
   if(b.k==='shout'){const p=new Path2D,n=26;for(let i=0;i<n;i++){const a=i*2*Math.PI/n,k=i%2?.76:1+.07*Math.sin(i*5);p.lineTo(cx+Math.cos(a)*rx*k,cy+Math.sin(a)*ry*k)}p.closePath();sh.push(p)}
   if(b.tail&&b.k!=='box'&&b.k!=='text'){const L=Math.hypot(b.tx,b.ty)||1,u=b.tx/L,v=b.ty/L;
-    if(b.k==='think'){const e=1/Math.hypot(u/rx,v/ry);for(const[t,r]of[[.3,.1],[.68,.065],[.97,.04]]){const q=e+(L-e)*t;if(L>e)E(cx+u*q,cy+v*q,Math.min(b.w,b.h)*r,Math.min(b.w,b.h)*r)}}
+    if(b.k==='think'||b.k==='urchin'){const e=1/Math.hypot(u/rx,v/ry);for(const[t,r]of[[.3,.1],[.68,.065],[.97,.04]]){const q=e+(L-e)*t;if(L>e)E(cx+u*q,cy+v*q,Math.min(b.w,b.h)*r,Math.min(b.w,b.h)*r)}}
     else{const m=Math.min(b.w,b.h)*.16,p=new Path2D;p.moveTo(cx-v*m,cy+u*m);p.lineTo(cx+b.tx,cy+b.ty);p.lineTo(cx+v*m,cy-u*m);p.closePath();sh.push(p)}}
-  c.save();if(b.rot){c.translate(cx,cy);c.rotate(b.rot*Math.PI/180);c.translate(-cx,-cy)}c.lineJoin='round';c.strokeStyle='#111';c.lineWidth=8;if(b.dash){c.lineCap='butt';c.setLineDash([14,10])}sh.forEach(p=>c.stroke(p));c.setLineDash([]);c.fillStyle=b.fill||'#fff';sh.forEach(p=>c.fill(p));
+  c.save();if(b.rot){c.translate(cx,cy);c.rotate(b.rot*Math.PI/180);c.translate(-cx,-cy)}c.lineJoin='round';c.strokeStyle='#111';c.lineWidth=8;
+  /* 생각2: 테두리 대신 양끝이 뾰족한 가는 선을 빙 둘러 성게 플래시처럼 보이게 한다. 다시 그려도 모양이 같도록 난수를 고정한다 */
+  if(b.k==='urchin'){const D=Math.min(rx,ry),A=Math.max(1,rx-D*.2),B=Math.max(1,ry-D*.2);c.fillStyle=b.fill||'#fff';c.beginPath();c.ellipse(cx,cy,A,B,0,0,7);c.fill();let z=11;const R=()=>(z=z*16807%2147483647)/2147483647,gap=Math.max(3.4,(A+B)/110);c.fillStyle='#111';c.beginPath();
+    for(let a=0;a<2*Math.PI;){const C=Math.cos(a),N=Math.sin(a),e=Math.hypot(A*N,B*C),nx=B*C/e,ny=A*N/e,x=cx+A*C,y=cy+B*N,p=D*(.03+R()*.09),o=D*(.08+R()*R()*.24),w=.8+R()*.8;c.moveTo(x-nx*p,y-ny*p);c.lineTo(x-ny*w,y+nx*w);c.lineTo(x+nx*o,y+ny*o);c.lineTo(x+ny*w,y-nx*w);c.closePath();a+=gap*(.6+R()*.8)/e}c.fill()}
+  if(b.dash){c.lineCap='butt';c.setLineDash([14,10])}sh.forEach(p=>c.stroke(p));c.setLineDash([]);c.fillStyle=b.fill||'#fff';sh.forEach(p=>c.fill(p));
   c.font=fontOf(b);c.textAlign='center';c.textBaseline='middle';if(b.vert){vertical(c,b,cx,cy);c.restore();return}const ls=lines(c,b.t,b.w*(b.k==='box'||b.k==='text'?.92:.76)),lh=b.fs*1.22;
   ls.forEach((t,i)=>{const y=cy+(i-(ls.length-1)/2)*lh;if(b.k==='text'){c.lineWidth=b.fs*.22;c.strokeStyle='#fff';c.strokeText(t,cx,y)}c.fillStyle=b.k==='text'&&b.col||'#111';c.fillText(t,cx,y)});c.restore()};
 const fontsFor=pg=>Promise.all(pg.bubs.map(b=>document.fonts.load(fontOf(b),b.t||'가').catch(()=>0)));
@@ -358,7 +362,7 @@ const sws=c=>`<div class="pal">${COLORS.map(k=>sw(k,c)).join('')}</div>`+act('co
 const curB=()=>page?.bubs.find(b=>b.id===sel),curP=()=>page?.panels.find(p=>p.id===sel);
 const FX=[['focus','집중선'],['speed','속도선'],['beta','베타 플래시(검은 배경)'],['urchin','성게 플래시'],['gloom','우울선'],['rain','비'],['snow','눈'],['sparkle','반짝이'],['bubble','몽글몽글']];
 const MARK=[['sweat','땀방울'],['anger','화남'],['gasp','깜짝 선'],['puff','먼지·한숨'],['impact','충격 별'],['heart','하트'],['note','음표'],['shine','빛남'],['tears','눈물'],['shake','떨림'],['spiral','어질어질'],['zzz','졸림']];
-const KINDS=[['round','보통'],['think','생각'],['shout','외침'],['box','해설 상자'],['text','글자만'],['free','직접 그리기']];
+const KINDS=[['round','보통'],['think','생각'],['urchin','생각2'],['shout','외침'],['box','해설 상자'],['text','글자만'],['free','직접 그리기']];
 const opts=()=>{document.querySelectorAll('#rail button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tool===S.tool));let h='';const t=S.tool,eye=sep+tg('h1','밑그림 숨기기',hidden(1));
   if(t==='panel'){const p=curP();h=p?act('splitH','위아래로 나누기')+act('splitV','좌우로 나누기')+act('merge','옆 칸과 합치기')+act('dup','복제')+act('delP','칸 삭제')+act('clearP','그림 비우기')+rng('b','테두리',0,16,p.b)+act('front','맨 앞으로')+sep:'<span>칸을 눌러 선택하고, 빈 곳에서 끌면 새 칸이 생겨요</span>'+sep;h+=tg('link','옆 칸 같이 조절',S.link)+tg('slant','모서리 기울이기',S.slant)+tg('scaleArt','그림도 같이 확대',S.scaleArt)+tg('bg','칸 사이 검정',page?.bg==='#111111')}
   if(t==='cut')h='<span>칸 위에 선을 그으면 그 방향대로 잘려요</span>'+rng('gutter','간격',0,60,S.gutter);
@@ -370,7 +374,7 @@ const opts=()=>{document.querySelectorAll('#rail button').forEach(b=>b.setAttrib
   if(t==='select')h=(sl?([...sl.set].some(s=>s.k==='i')?act('toon','만화풍으로 바꾸기'):'')+act('keepS','보관함에 담기')+act('copy','복사')+act('delS','삭제')+act('mirS','좌우 뒤집기')+sep:`<span>${copying?'복사할':'옮기거나 복사할'} 그림을 둘러 그리세요</span>`+sep)+(clip&&!pasting?act('paste','붙여넣기'):'')+act('photo','사진 넣기')+tg('photo','사진을 흐린 밑그림으로',S.photo);
   if(t==='eraser')h+=sep+[['all','전부'],['2','펜선만'],['1','밑그림만'],['0','채색만']].map(([k,n])=>`<button data-era="${k}" aria-pressed="${S.era===k}">${n}</button>`).join('')+eye;
   if(t==='bubble'){const b=curB();h=KINDS.map(([k,n])=>`<button data-bk="${k}" aria-pressed="${(b?b.k:S.bk)===k}">${n}</button>`).join('');
-    h+=b?sep+`<textarea id="txt" rows="2" placeholder="대사를 쓰세요" aria-label="대사"></textarea>`+rng('fs','글자',14,120,b.fs)+`<select id="bf" aria-label="글꼴">${FONTS.map((f,i)=>`<option value="${f}"${f===b.f?' selected':''}>${FNAME[i]}</option>`).join('')}</select>`+tg('tail','꼬리',b.tail)+tg('vert','세로쓰기',b.vert)+(b.k==='text'?'':tg('dash','점선 테두리',b.dash)+`<input type="color" id="bfill" aria-label="말풍선 색" value="${b.fill||'#ffffff'}">`)+rng('rot','기울기',-60,60,b.rot||0)+(b.k==='text'?`<input type="color" id="bcol" aria-label="글자 색" value="${b.col||'#111111'}">`:'')+act('dupB','복제')+act('delB','삭제'):`<span>${S.bk==='free'?'말풍선 모양을 그리세요':'넣을 곳을 누르세요'}</span>`+sep+act('script','대본으로 한꺼번에 넣기')}
+    h+=b?sep+`<textarea id="txt" rows="2" placeholder="대사를 쓰세요" aria-label="대사"></textarea>`+rng('fs','글자',14,120,b.fs)+`<select id="bf" aria-label="글꼴">${FONTS.map((f,i)=>`<option value="${f}"${f===b.f?' selected':''}>${FNAME[i]}</option>`).join('')}</select>`+tg('tail','꼬리',b.tail)+tg('vert','세로쓰기',b.vert)+(b.k==='text'?'':(b.k==='urchin'?'':tg('dash','점선 테두리',b.dash))+`<input type="color" id="bfill" aria-label="말풍선 색" value="${b.fill||'#ffffff'}">`)+rng('rot','기울기',-60,60,b.rot||0)+(b.k==='text'?`<input type="color" id="bcol" aria-label="글자 색" value="${b.col||'#111111'}">`:'')+act('dupB','복제')+act('delB','삭제'):`<span>${S.bk==='free'?'말풍선 모양을 그리세요':'넣을 곳을 누르세요'}</span>`+sep+act('script','대본으로 한꺼번에 넣기')}
   if(t==='hand')h='<span>끌어서 쪽을 옮겨요. 두 손가락으로 벌리면 확대됩니다</span>'+act('fit','화면에 맞추기')+act('flip','좌우 반전해 보기')+tg('guide','안내선',S.guide);
   if('pencil pen marker fill eraser fx hand'.includes(t))h+=sep+tg('finger','손가락으로도 그리기',S.finger);
   const T=page?.trace;if(t==='trace')h=T?act('trDraw','이 위에 그리기')+rng('tra','진하기',10,100,Math.round(T.a*100))+act('trHide',T.hide?'이미지 보이기':'이미지 숨기기')+act('trPick','다른 이미지')+act('trDel','이미지 제거')+'<span>끌어서 옮기고, 네모 점은 크기, 동그란 점은 회전이에요</span>':act('trPick','이미지 불러오기')+'<span>이미지를 흐리게 깔고 그 위에 따라 그려요. 이미지를 제거하면 내 그림만 남아요</span>';
@@ -426,7 +430,7 @@ const ACT={trPick(){$('trpic').click()},trDraw(){S.tool='pen';sel=sl=null;if(pag
 $('opt').onclick=e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
   if(d.act)return ACT[d.act]();if(d.tg==='pick'){picking=!picking;opts();if(picking)toast('뽑을 색이 있는 곳을 누르세요');return}
   if(d.tg==='h1')S.hide=hidden(1)?[]:[1];else if(d.tg==='bg'){mark();page.bg=page.bg==='#111111'?'#ffffff':'#111111';changed()}else if(['tail','vert','dash'].includes(d.tg)){mark();const q=curB();q[d.tg]=!q[d.tg];changed()}else if(d.tg)S[d.tg]=!S[d.tg];
-  if(d.c)setCol(d.c);if(d.fs)S.fstyle=d.fs;if(d.fx)S.fxk=d.fx;if(d.era)S.era=d.era;if(d.bk){S.bk=d.bk;const q=curB();if(q&&d.bk==='free'&&!q.pts)sel=null;else if(q){mark();q.k=d.bk;changed()}}
+  if(d.c)setCol(d.c);if(d.fs)S.fstyle=d.fs;if(d.fx)S.fxk=d.fx;if(d.era)S.era=d.era;if(d.bk){S.bk=d.bk;const q=curB();if(q&&d.bk==='free'&&!q.pts)sel=null;else if(q){mark();if((q.k==='urchin')!==(d.bk==='urchin'))q.tail=d.bk!=='urchin';q.k=d.bk;changed()}}
   const sc=$('opt').scrollLeft;keep();opts();$('opt').scrollLeft=sc;rend()};
 const setCol=c=>{if(!S[S.tool]?.c)return;S[S.tool].c=c;S.recent=[c,...(S.recent||[]).filter(k=>k!==c)].slice(0,12);keep()};
 const colors=()=>{const c=S[S.tool].c;$('clr').innerHTML=[['최근에 쓴 색',S.recent||[]],...MORE].filter(a=>a[1].length).map(([n,a])=>`<h3>${n}</h3><div class="row">${a.map(k=>sw(k,c)).join('')}</div>`).join('')};
@@ -461,7 +465,7 @@ const movePanel=(x,y)=>{const D=drag,dx=x-D.x0,dy=y-D.y0;if(!D.moved){if(Math.hy
 /* 말풍선 */
 const startBub=(x,y)=>{const b=curB();let k=null;if(b){if(b.tail&&b.k!=='box'&&b.k!=='text'&&near(x,y,b.x+b.w/2+b.tx,b.y+b.h/2+b.ty))k='tail';else if(near(x,y,b.x+b.w,b.y+b.h))k='size'}
   let h=b;if(!k){h=page.bubs.findLast(q=>x>q.x&&x<q.x+q.w&&y>q.y&&y<q.y+q.h);if(h){k='bmove';if(sel!==h.id){sel=h.id;opts()}}else if(S.bk==='free'){sel=null;opts();drag={kind:'freeb',x0:x,y0:y,d:[x,y,1]};rend();return}else if(b){document.activeElement?.blur?.();sel=null;opts();rend();return}
-    else{mark();const w=S.bk==='box'?320:280,hh=S.bk==='box'?90:170;h={id:uid(),k:S.bk,x:x-w/2,y:y-hh/2,w,h:hh,t:'대사',fs:36,f:'Jua',tail:true,tx:-40,ty:hh*.85};page.bubs.push(h);sel=h.id;changed();opts();document.fonts.load(fontOf(h),h.t).then(()=>rend(),()=>0);rend();return}}
+    else{mark();const w=S.bk==='box'?320:280,hh=S.bk==='box'?90:170;h={id:uid(),k:S.bk,x:x-w/2,y:y-hh/2,w,h:hh,t:'대사',fs:36,f:'Jua',tail:S.bk!=='urchin',tx:-40,ty:hh*.85};page.bubs.push(h);sel=h.id;changed();opts();document.fonts.load(fontOf(h),h.t).then(()=>rend(),()=>0);rend();return}}
   drag={kind:k,b:h,o:{...h},s:snap(),x0:x,y0:y,moved:false};rend()};
 const moveBub=(x,y)=>{const D=drag,{b,o}=D,dx=x-D.x0,dy=y-D.y0;if(!D.moved&&Math.hypot(dx,dy)*v.z<5)return;D.moved=true;if(D.kind==='bmove'){b.x=o.x+dx;b.y=o.y+dy}if(D.kind==='size'){b.w=Math.max(50,o.w+dx);b.h=Math.max(36,o.h+dy)}if(D.kind==='tail'){b.tx=o.tx+dx;b.ty=o.ty+dy}rend()};
 const endDrag=()=>{const D=drag;drag=null;caches=null;if(!D)return;
