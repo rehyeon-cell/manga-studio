@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ko" data-ver="5">
+<html lang="ko" data-ver="6">
 <head>
 <meta charset="utf-8">
 <title>만화 제작소</title>
@@ -33,7 +33,8 @@ svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke
 #top button:disabled{opacity:.3}
 #top claude-share{color:#fff}
 #rail{grid-row:2/4;background:var(--bar);color:#fff;overflow-y:auto;scrollbar-width:none;padding:4px 5px;display:flex;flex-direction:column;gap:2px}
-#rail button{flex:none;height:57px;padding:0;display:grid;place-items:center;align-content:center;gap:2px;font-size:13px;width:60px}
+#rail [data-tool=trace]{font-size:12px;letter-spacing:-.04em}
+#rail button{flex:none;height:52px;padding:0;display:grid;place-items:center;align-content:center;gap:2px;font-size:13px;width:60px}
 #rail button[aria-pressed=true]{background:var(--hot);color:#fff}
 #opt{background:var(--bar2);display:flex;align-items:center;gap:6px;padding:4px 10px;overflow-x:auto;min-height:64px;scrollbar-width:none;border-bottom:2px solid var(--line)}
 #opt>*{flex:none}
@@ -134,6 +135,7 @@ select{height:44px;border:0;border-radius:8px;padding:0 10px}
   <p>(괄호)는 생각, [대괄호]는 해설, 느낌표 두 개로 끝나면 외침, 별표로 시작하면 효과음이 됩니다.</p>
   <button class="go" id="scgo">이 쪽에 넣기</button></dialog>
 <input type="file" id="pic" accept="image/*" hidden>
+<input type="file" id="trpic" accept="image/*" hidden>
 <dialog class="dlg" id="dNew"><div class="hd"><h2>새 그림</h2><button data-close>닫기</button></div>
   <p>그리던 작품은 저장되어 작품 목록에 그대로 남아요.</p>
   <label>이름 <input type="text" id="nname" maxlength="60" placeholder="비워 두면 자동으로 붙여요"></label>
@@ -203,7 +205,7 @@ const mbox=(q,m)=>{if(!m)return q;const P=[[q[0],q[1]],[q[2],q[1]],[q[2],q[3]],[
 const sbox=s=>{let r=boxes.get(s);if(!r)boxes.set(s,r=mbox(raw(s),s.m));return r};
 const imgs=new Map,paths=new Map;
 const loadImg=src=>{let q=imgs.get(src);if(!q){const im=new Image;q={im,p:new Promise(ok=>{im.onload=()=>ok(true);im.onerror=()=>ok(false)})};im.src=src;imgs.set(src,q)}return q.p};
-const imgsFor=pg=>Promise.all(pg.panels.flatMap(p=>p.strokes.filter(s=>s.k==='i').map(s=>loadImg(s.src))));
+const imgsFor=pg=>Promise.all([...(pg.trace?[loadImg(pg.trace.src)]:[]),...pg.panels.flatMap(p=>p.strokes.filter(s=>s.k==='i').map(s=>loadImg(s.src)))]);
 const wid=(s,p)=>s.k==='p'?s.w*(.12+.88*Math.pow(p,1.35)):s.w;
 const seg=(c,s,i)=>{const d=s.d,n=d.length/3,j=i*3,x=d[j],y=d[j+1];let ax=x,ay=y,bx=x,by=y;
   if(i>0){ax=(d[j-3]+x)/2;ay=(d[j-2]+y)/2}if(i<n-1){bx=(d[j+3]+x)/2;by=(d[j+4]+y)/2}
@@ -268,10 +270,12 @@ const fontsFor=pg=>Promise.all(pg.bubs.map(b=>document.fonts.load(fontOf(b),b.t|
 /* ---------- 상태 ---------- */
 let book,page,sf,v={x:0,y:0,z:1,f:1},sl=null,clip=null,copying=false,pasting=false,dpr=1,U=[],Rd=[],sel=null,live=null,drag=null,caches=null,dirty=null,raf=0;
 const hidden=l=>S.hide.includes(l);
-const compose=(c,s,pg,o={})=>{c.fillStyle=pg.bg;c.fillRect(0,0,s.W,s.H);c.fillStyle='#fff';for(const p of pg.panels){poly(c,p.pts);c.fill()}
+/* 따라 그릴 이미지: 획과 따로 page.trace에 둔다. 화면에서만 채색 아래에 보이고 내보내기에는 나오지 않는다. x·y는 가운데 */
+const drawTrace=c=>{const q=page.trace,im=q&&!q.hide&&imgs.get(q.src)?.im;if(!im?.naturalWidth)return;c.save();c.translate(q.x,q.y);c.rotate(q.r);c.globalAlpha=q.a;c.drawImage(im,-q.iw*q.z/2,-q.ih*q.z/2,q.iw*q.z,q.ih*q.z);c.restore()};
+const compose=(c,s,pg,o={})=>{c.fillStyle=pg.bg;c.fillRect(0,0,s.W,s.H);c.fillStyle='#fff';for(const p of pg.panels){poly(c,p.pts);c.fill()}if(o.trace)drawTrace(c);
   for(let l=0;l<3;l++){if(!hidden(l))c.drawImage(s.L[l].canvas,0,0,s.W,s.H);if(l===0&&o.mid)o.mid(c)}
   c.drawImage(s.L[3].canvas,0,0,s.W,s.H);pg.bubs.forEach(b=>bubble(c,b))};
-const composeDrag=c=>{c.fillStyle=page.bg;c.fillRect(0,0,sf.W,sf.H);for(const p of page.panels){c.save();poly(c,p.pts);c.fillStyle='#fff';c.fill();c.save();c.clip();const k=caches.get(p.id);
+const composeDrag=c=>{c.fillStyle=page.bg;c.fillRect(0,0,sf.W,sf.H);for(const p of page.panels){c.save();poly(c,p.pts);c.fillStyle='#fff';c.fill();c.save();c.clip();drawTrace(c);const k=caches.get(p.id);
     if(k){c.translate(p.ax,p.ay);c.scale(p.s,p.s);c.drawImage(k.c,k.x,k.y,k.w,k.h)}else for(let l=0;l<3;l++)if(!hidden(l))c.drawImage(sf.L[l].canvas,0,0,sf.W,sf.H);
     c.restore();if(p.b){c.lineWidth=p.b;c.strokeStyle='#111';c.lineJoin='miter';poly(c,p.pts);c.stroke()}c.restore()}page.bubs.forEach(b=>bubble(c,b))};
 /* 크기 조절 중 미리보기용: 칸에 가려진 부분까지 담은 그림 */
@@ -292,6 +296,7 @@ const overlay=()=>{const L=(a,b,c,d)=>{cx.beginPath();cx.moveTo(a,b);cx.lineTo(c
     if(q.k==='radial'||q.k==='persp')for(const[x,y]of VP())for(let i=0;i<24;i++){const a=i*Math.PI/12;L(x,y,x+Math.cos(a)*F,y+Math.sin(a)*F)}cx.restore();
     VP().forEach(a=>dot(...a));if(q.k==='para')dot(q.x+Math.cos(q.a)*90/v.z,q.y+Math.sin(q.a)*90/v.z,true)}
   if(sl){const b=slBox();cx.strokeStyle=hot;cx.lineWidth=2/v.z;cx.setLineDash([8/v.z,6/v.z]);cx.strokeRect(b[0],b[1],b[2]-b[0],b[3]-b[1]);cx.setLineDash([]);dot(b[2],b[3],true);dot((b[0]+b[2])/2,b[1]-34/v.z)}
+  if(S.tool==='trace'&&page.trace&&!page.trace.hide){const C=trPts();cx.strokeStyle=hot;cx.lineWidth=2/v.z;cx.setLineDash([8/v.z,6/v.z]);poly(cx,C.box);cx.stroke();cx.setLineDash([]);dot(...C.size,true);dot(...C.rot)}
   if(drag?.kind==='lasso'||drag?.kind==='freeb'){path(cx,drag.d);cx.strokeStyle=hot;cx.lineWidth=2/v.z;cx.stroke()}
   if(drag?.kind==='fx'){cx.strokeStyle=hot;cx.lineWidth=4/v.z;L(drag.x0,drag.y0,drag.x,drag.y)}};
 const frame=()=>{raf=0;if(!page)return;const d=dirty;dirty=null;cx.setTransform(1,0,0,1,0,0);if(!d)cx.clearRect(0,0,cv.width,cv.height);cx.setTransform(dpr*v.z*v.f,0,0,dpr*v.z,dpr*v.x,dpr*v.y);cx.save();
@@ -299,8 +304,8 @@ const frame=()=>{raf=0;if(!page)return;const d=dirty;dirty=null;cx.setTransform(
   if(d)cx.clearRect(d[0],d[1],d[2]-d[0],d[3]-d[1]);
   cx.fillStyle='rgb(0 0 0/.28)';cx.fillRect(10,10,sf.W,sf.H);
   cx.beginPath();cx.save();cx.rect(0,0,sf.W,sf.H);cx.clip();
-  if(caches)composeDrag(cx);else compose(cx,sf,page,{mid:c=>{if(live&&(live.s.k==='m'||live.shape&&live.s.l===0)){c.save();poly(c,live.p.pts);c.clip();c.translate(live.p.ax,live.p.ay);c.scale(live.p.s,live.p.s);draw(c,live.s);c.restore()}}});
-  if(!live&&!page.panels.some(p=>p.strokes.length)&&page.panels[0]&&!page.bubs.length){const b=bb(page.panels[0]);cx.fillStyle='#4aa9dc';cx.textAlign='center';cx.textBaseline='middle';cx.font='400 34px Jua,"Noto Sans KR",sans-serif';if(b.w>330)cx.fillText('여기에 S펜으로 그려 보세요',b.x+b.w/2,b.y+b.h/2)}
+  if(caches)composeDrag(cx);else compose(cx,sf,page,{trace:true,mid:c=>{if(live&&(live.s.k==='m'||live.shape&&live.s.l===0)){c.save();poly(c,live.p.pts);c.clip();c.translate(live.p.ax,live.p.ay);c.scale(live.p.s,live.p.s);draw(c,live.s);c.restore()}}});
+  if(!live&&!page.trace&&!page.panels.some(p=>p.strokes.length)&&page.panels[0]&&!page.bubs.length){const b=bb(page.panels[0]);cx.fillStyle='#4aa9dc';cx.textAlign='center';cx.textBaseline='middle';cx.font='400 34px Jua,"Noto Sans KR",sans-serif';if(b.w>330)cx.fillText('여기에 S펜으로 그려 보세요',b.x+b.w/2,b.y+b.h/2)}
   cx.restore();
   if(live){const{s,p}=live,n=s.d.length;cx.save();poly(cx,p.pts);cx.clip();cx.translate(p.ax,p.ay);cx.scale(p.s,p.s);
     if(s.k==='f'){path(cx,s.d);cx.globalAlpha=.35;cx.fillStyle=s.c;cx.fill();cx.globalAlpha=1;cx.strokeStyle=hot;cx.lineWidth=2/v.z/p.s;cx.stroke()}
@@ -316,7 +321,7 @@ const frame=()=>{raf=0;if(!page)return;const d=dirty;dirty=null;cx.setTransform(
   $('zoom').textContent=Math.round(v.z*100)+'%'};
 
 /* ---------- 되돌리기·자동 저장 ---------- */
-const snap=()=>({bg:page.bg,ruler:page.ruler?{...page.ruler}:null,panels:page.panels.map(p=>({...p,pts:p.pts.map(a=>[...a])})),bubs:page.bubs.map(b=>({...b}))});
+const snap=()=>({bg:page.bg,trace:page.trace?{...page.trace}:null,ruler:page.ruler?{...page.ruler}:null,panels:page.panels.map(p=>({...p,pts:p.pts.map(a=>[...a])})),bubs:page.bubs.map(b=>({...b}))});
 const mark=(s=snap())=>{U.push(s);if(U.length>80)U.shift();Rd=[];btns()};
 const geo=p=>JSON.stringify([p.id,p.pts,p.ax,p.ay,p.s,p.b]);
 const restore=s=>{const old=page.panels;Object.assign(page,s);const same=old.length===page.panels.length&&old.every((p,i)=>geo(p)===geo(page.panels[i]));
@@ -341,9 +346,9 @@ const go=d=>{const i=book.order.indexOf(page.id)+d;if(book.order[i])showPage(boo
 const addPage=async()=>{await flush();const p=mkPage(book),i=book.order.indexOf(page.id);await put('pages',p);book.order.splice(i+1,0,p.id);await put('books',book);await showPage(p.id);toast(book.free?'새 쪽을 만들었어요':'새 쪽을 만들었어요. 칸 배치에서 모양을 고를 수 있어요')};
 
 /* ---------- 도구 막대 ---------- */
-const TOOLS=[['panel','칸','<rect x="3" y="3" width="18" height="18"/><path d="M3 11h18M13 11v10"/>'],['cut','칸 자르기','<path d="m4 20 16-16"/><circle cx="6" cy="7" r="3"/><circle cx="17" cy="18" r="3"/>'],['pencil','밑그림','<path d="m4 20 1-5L16 4l4 4L9 19zM14 6l4 4"/>'],['pen','펜','<path d="M12 3 6 13l6 8 6-8zM12 3v10"/><circle cx="12" cy="14" r="1.4"/>'],['marker','마커','<path d="M8 3h8v9l-2 3v5l-4 1v-6l-2-3zM8 9h8"/>'],['fill','채우기','<path d="M5 9c0-4 14-6 14 1s-6 4-6 7-8 1-8-3z"/><path d="M8 12h.01M12 9h.01M15 12h.01"/>'],['fx','효과','<path d="M12 2v6M12 16v6M2 12h6M16 12h6M5 5l4 4M15 15l4 4M19 5l-4 4M9 15l-4 4"/>'],['eraser','지우개','<path d="m9 20-6-6L14 3l7 7-10 10zM8 9l7 7M9 20h11"/>'],['bubble','말풍선','<path d="M12 4c6 0 9 3 9 7s-4 7-9 7l-5 4 1-5c-3-1-5-3-5-6 0-4 3-7 9-7z"/>'],['select','선택','<path stroke-dasharray="4 3" d="M4 9c0-4 14-7 16 0s-7 9-11 8-5-4-5-8z"/><path d="M7 17c-1 2 0 4 2 5"/>'],['lib','보관함','<path d="M4 4h16v5H4zM5 9v11h14V9M10 13h4"/>'],['hand','화면','<path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/>']];
+const TOOLS=[['panel','칸','<rect x="3" y="3" width="18" height="18"/><path d="M3 11h18M13 11v10"/>'],['cut','칸 자르기','<path d="m4 20 16-16"/><circle cx="6" cy="7" r="3"/><circle cx="17" cy="18" r="3"/>'],['pencil','밑그림','<path d="m4 20 1-5L16 4l4 4L9 19zM14 6l4 4"/>'],['pen','펜','<path d="M12 3 6 13l6 8 6-8zM12 3v10"/><circle cx="12" cy="14" r="1.4"/>'],['marker','마커','<path d="M8 3h8v9l-2 3v5l-4 1v-6l-2-3zM8 9h8"/>'],['fill','채우기','<path d="M5 9c0-4 14-6 14 1s-6 4-6 7-8 1-8-3z"/><path d="M8 12h.01M12 9h.01M15 12h.01"/>'],['fx','효과','<path d="M12 2v6M12 16v6M2 12h6M16 12h6M5 5l4 4M15 15l4 4M19 5l-4 4M9 15l-4 4"/>'],['eraser','지우개','<path d="m9 20-6-6L14 3l7 7-10 10zM8 9l7 7M9 20h11"/>'],['bubble','말풍선','<path d="M12 4c6 0 9 3 9 7s-4 7-9 7l-5 4 1-5c-3-1-5-3-5-6 0-4 3-7 9-7z"/>'],['select','선택','<path stroke-dasharray="4 3" d="M4 9c0-4 14-7 16 0s-7 9-11 8-5-4-5-8z"/><path d="M7 17c-1 2 0 4 2 5"/>'],['trace','따라그리기','<rect x="3" y="3" width="14" height="14" rx="1" stroke-dasharray="3 3"/><path d="m5 14 4-5 3 3M11 21l1-4 7-7 3 3-7 7z"/>'],['lib','보관함','<path d="M4 4h16v5H4zM5 9v11h14V9M10 13h4"/>'],['hand','화면','<path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/>']];
 $('rail').innerHTML=TOOLS.map(([k,n,d])=>`<button data-tool="${k}" aria-pressed="false"><svg class="i">${d}</svg>${n}</button>`).join('');
-$('rail').onclick=e=>{const b=e.target.closest('button');if(b){if(b.dataset.tool==='lib')return openLib();S.tool=b.dataset.tool;sel=sl=null;picking=copying=pasting=false;merging=null;keep();opts();rend()}};
+$('rail').onclick=e=>{const b=e.target.closest('button');if(b){if(b.dataset.tool==='lib')return openLib();if(S.tool!=='panel'||b.dataset.tool!=='trace')sel=null;S.tool=b.dataset.tool;sl=null;picking=copying=pasting=false;merging=null;keep();opts();rend()}};
 let picking=false;const INK=['pencil','pen','marker','eraser'];
 const RUL=[['','자 없음'],['radial','집중선·1점 투시'],['persp','2점 투시'],['para','평행선'],['sym','좌우 대칭']];
 const tg=(k,t,on)=>`<button data-tg="${k}" aria-pressed="${!!on}">${t}</button>`,act=(k,t)=>`<button data-act="${k}">${t}</button>`,sep='<span class="sep"></span>';
@@ -368,6 +373,8 @@ const opts=()=>{document.querySelectorAll('#rail button').forEach(b=>b.setAttrib
     h+=b?sep+`<textarea id="txt" rows="2" placeholder="대사를 쓰세요" aria-label="대사"></textarea>`+rng('fs','글자',14,120,b.fs)+`<select id="bf" aria-label="글꼴">${FONTS.map((f,i)=>`<option value="${f}"${f===b.f?' selected':''}>${FNAME[i]}</option>`).join('')}</select>`+tg('tail','꼬리',b.tail)+tg('vert','세로쓰기',b.vert)+(b.k==='text'?'':tg('dash','점선 테두리',b.dash)+`<input type="color" id="bfill" aria-label="말풍선 색" value="${b.fill||'#ffffff'}">`)+rng('rot','기울기',-60,60,b.rot||0)+(b.k==='text'?`<input type="color" id="bcol" aria-label="글자 색" value="${b.col||'#111111'}">`:'')+act('dupB','복제')+act('delB','삭제'):`<span>${S.bk==='free'?'말풍선 모양을 그리세요':'넣을 곳을 누르세요'}</span>`+sep+act('script','대본으로 한꺼번에 넣기')}
   if(t==='hand')h='<span>끌어서 쪽을 옮겨요. 두 손가락으로 벌리면 확대됩니다</span>'+act('fit','화면에 맞추기')+act('flip','좌우 반전해 보기')+tg('guide','안내선',S.guide);
   if('pencil pen marker fill eraser fx hand'.includes(t))h+=sep+tg('finger','손가락으로도 그리기',S.finger);
+  const T=page?.trace;if(t==='trace')h=T?act('trDraw','이 위에 그리기')+rng('tra','진하기',10,100,Math.round(T.a*100))+act('trHide',T.hide?'이미지 보이기':'이미지 숨기기')+act('trPick','다른 이미지')+act('trDel','이미지 제거')+'<span>끌어서 옮기고, 네모 점은 크기, 동그란 점은 회전이에요</span>':act('trPick','이미지 불러오기')+'<span>이미지를 흐리게 깔고 그 위에 따라 그려요. 이미지를 제거하면 내 그림만 남아요</span>';
+  else if(T&&DRAW.includes(t))h=act('trHide',T.hide?'이미지 보이기':'이미지 숨기기')+act('trDel','이미지 제거')+sep+h;
   if(pasting)h='<span>붙여넣을 자리를 누르세요</span>'+act('paste','취소')+sep+h;$('paste').disabled=!clip;$('paste').setAttribute('aria-pressed',pasting);
   $('opt').innerHTML=h;const x=$('txt');if(x){x.value=curB().t;x.onfocus=()=>x._s=snap();x.oninput=()=>{if(x._s){mark(x._s);x._s=null}const b=curB();if(!b)return;b.t=x.value;document.fonts.load(fontOf(b),b.t||'가').then(()=>rend(),()=>0);changed();rend()}}};
 const geom=()=>{paintAll(sf,page);changed();opts();rend()};
@@ -397,7 +404,15 @@ const merge=(a,b)=>{const H=hull([...a.pts,...b.pts]),A=area(a.pts),B=area(b.pts
   const conv=(p,P)=>s=>{const T=Pa.inverse().multiply(P),q=mbox(sbox(s),arr(P)),o={...s};if(p!==a)o.m=arr(T.multiply(SM(s)));if(![[q[0],q[1]],[q[2],q[1]],[q[2],q[3]],[q[0],q[3]]].every(c=>inside(p,...c))&&!s.q)o.q=p.pts.map(c=>{const z=Pa.inverse().transformPoint(new DOMPoint(...c));return[z.x,z.y]});else if(s.q&&p!==a)o.q=s.q.map(c=>{const z=T.transformPoint(new DOMPoint(...c));return[z.x,z.y]});return o};
   const ca=conv(a,Pa),cb=conv(b,Pb),st=a.strokes.map(s=>same&&sb.has(s)?s:ca(s));for(const s of b.strokes)if(!(same&&sa.has(s)))st.push(cb(s));
   const n={...a,id:uid(),pts:H,strokes:st};page.panels=page.panels.flatMap(p=>p===a?[n]:p===b?[]:[p]);sel=n.id;geom();toast('두 칸을 합쳤어요')};
-const ACT={merge(){merging=curP();toast('합칠 옆 칸을 누르세요')},colors(){colors();$('dColor').showModal()},free(){S.bk='free';sel=null;keep();opts();rend()},lib(){openLib()},keepS(){keepSel()},toon(){openToon()},copy(){const b=S.tool==='bubble'&&curB(),p=S.tool==='panel'&&curP();pasting=false;if(b)clip={bub:{...b}};
+/* ---------- 따라 그리기 ---------- */
+const trPts=()=>{const q=page.trace,w=q.iw*q.z/2,h=q.ih*q.z/2,C=Math.cos(q.r),N=Math.sin(q.r),at=(x,y)=>[q.x+x*C-y*N,q.y+x*N+y*C];return{box:[at(-w,-h),at(w,-h),at(w,h),at(-w,h)],size:at(w,h),rot:at(0,-h-34/v.z)}};
+const startTrace=(x,y)=>{const q=page.trace;if(!q)return toast('위쪽의 이미지 불러오기를 먼저 누르세요');if(q.hide)return toast('이미지 보이기를 누르면 옮길 수 있어요');const C=trPts(),k=near(x,y,...C.size)?'tsize':near(x,y,...C.rot)?'trot':inside({pts:C.box},x,y)?'tmove':null;if(k)drag={kind:k,tr:{...q},s:snap(),x0:x,y0:y,moved:false}};
+const moveTrace=(x,y)=>{const D=drag,o=D.tr,q=page.trace;if(!D.moved&&Math.hypot(x-D.x0,y-D.y0)*v.z<4)return;D.moved=true;
+  if(D.kind==='tmove'){q.x=o.x+x-D.x0;q.y=o.y+y-D.y0}
+  else if(D.kind==='tsize')q.z=o.z*Math.max(.05,Math.hypot(x-o.x,y-o.y)/Math.hypot(D.x0-o.x,D.y0-o.y));
+  else{let a=o.r+Math.atan2(y-o.y,x-o.x)-Math.atan2(D.y0-o.y,D.x0-o.x);const n=Math.round(a/(Math.PI/2))*Math.PI/2;q.r=Math.abs(a-n)<.05?n:a}rend()};
+const ACT={trPick(){$('trpic').click()},trDraw(){S.tool='pen';sel=sl=null;if(page.trace.hide){page.trace.hide=false;changed()}keep();opts();rend()},trHide(){page.trace.hide=!page.trace.hide;changed();opts();rend()},trDel(){mark();page.trace=null;changed();opts();rend();toast('이미지를 제거했어요. 따라 그린 그림만 남았어요')},
+  merge(){merging=curP();toast('합칠 옆 칸을 누르세요')},colors(){colors();$('dColor').showModal()},free(){S.bk='free';sel=null;keep();opts();rend()},lib(){openLib()},keepS(){keepSel()},toon(){openToon()},copy(){const b=S.tool==='bubble'&&curB(),p=S.tool==='panel'&&curP();pasting=false;if(b)clip={bub:{...b}};
     else if(sl||p){const items=lift(sl?sl.p:p,sl?sl.set:new Set(p.strokes));if(!items.length){toast('복사할 그림이 없어요');return}clip={items}}
     else{S.tool='select';sel=null;picking=false;merging=null;copying=true;keep();opts();rend();toast('복사할 그림을 둘러 그리세요');return}
     copying=false;opts();toast('복사했어요. 붙여넣기를 누르고 놓을 자리를 누르세요')},
@@ -418,7 +433,7 @@ const colors=()=>{const c=S[S.tool].c;$('clr').innerHTML=[['최근에 쓴 색',S
 $('clr').onclick=e=>{const b=e.target.closest('button');if(b){setCol(b.dataset.c);opts();$('dColor').close()}};
 let rs=null;
 $('opt').oninput=e=>{const t=e.target,k=t.dataset.r,n=+t.value;if(t.id==='bcol'){if(!rs){rs=1;mark()}curB().col=t.value;changed();rend();return}if(t.id==='bfill'){if(!rs){rs=1;mark()}curB().fill=t.value;changed();rend();return}if(t.id==='colr'){S[S.tool].c=t.value;keep();document.querySelectorAll('.sw').forEach(b=>b.setAttribute('aria-pressed',b.dataset.c===t.value));return}
-  if(!k)return;t.nextElementSibling.value=n;if(k==='w')S[S.tool].w=n;else if(k==='b'||k==='fs'||k==='rot'){if(!rs){rs=1;mark()}if(k==='b'){curP().b=n;paintFrames(sf,page)}else curB()[k]=n;changed();rend()}else S[k]=n;keep()};
+  if(!k)return;t.nextElementSibling.value=n;if(k==='tra'){if(!rs){rs=1;mark()}page.trace.a=n/100;changed();rend();return}if(k==='w')S[S.tool].w=n;else if(k==='b'||k==='fs'||k==='rot'){if(!rs){rs=1;mark()}if(k==='b'){curP().b=n;paintFrames(sf,page)}else curB()[k]=n;changed();rend()}else S[k]=n;keep()};
 $('opt').onchange=e=>{rs=null;if(e.target.id==='fxsel'){S.fxk=e.target.value;keep();opts();return}if(e.target.id==='colr')setCol(e.target.value);if(e.target.id==='rul'){mark();const k=e.target.value,W=sf.W,H=sf.H;page.ruler=k?{k,x:k==='persp'?W*.08:W/2,y:k==='persp'?H*.4:H/2,x2:W*.92,y2:H*.4,a:0}:null;changed();rend();if(k)toast('동그란 점을 끌어 자를 옮기세요')}if(e.target.id==='bf'){mark();const b=curB();b.f=e.target.value;changed();document.fonts.load(fontOf(b),b.t||'가').then(()=>rend(),()=>0);rend()}};
 
 /* ---------- 칸 크기 조절 ---------- */
@@ -453,7 +468,7 @@ const endDrag=()=>{const D=drag;drag=null;caches=null;if(!D)return;
   if(D.kind==='new'){const x=Math.min(D.x0,D.x),y=Math.min(D.y0,D.y),w=Math.abs(D.x-D.x0),h=Math.abs(D.y-D.y0);if(w>30&&h>30){mark();const p=mkPanel(x,y,w,h);page.panels.push(p);sel=p.id;geom()}}
   else if(D.kind==='cut'){const dx=D.x-D.x0,dy=D.y-D.y0,L=Math.hypot(dx,dy);if(L*v.z>24){let a=Math.atan2(dy,dx);const q=Math.round(a/(Math.PI/2))*Math.PI/2;if(Math.abs(a-q)<.1)a=q;const nx=-Math.sin(a),ny=Math.cos(a),mx=(D.x+D.x0)/2,my=(D.y+D.y0)/2,p=page.panels.findLast(p=>inside(p,mx,my));if(p&&cutPanel(p,nx,ny,nx*mx+ny*my))geom();else toast('칸 가운데를 가로지르게 그어 주세요')}}
   else if(D.kind==='ruler')changed();else if(D.kind==='freeb')endFree(D);else if(D.kind==='lasso')endLasso(D);else if(D.kind==='fx'){const p=page.panels.findLast(p=>inside(p,D.x0,D.y0));p?effect(p,D):toast('칸 안을 눌러 주세요')}
-  else if(D.moved){mark(D.s);if(D.b)changed();else geom()}
+  else if(D.moved){mark(D.s);if(D.b||D.tr)changed();else geom()}
   rend()};
 const cancelDrag=()=>{const D=drag;drag=null;caches=null;if(D?.moved){Object.assign(page,D.s);sl=null;if(!D.b||D.sl)paintAll(sf,page);opts()}rend()};
 
@@ -548,12 +563,12 @@ const begin=e=>{const[x,y]=world(e);let t=S.tool;if(e.pointerType==='pen'&&(e.bu
   if(pasting){place(x,y);return}
   if(picking){pickAt(e);return}
   const R=page.ruler;if(R&&INK.includes(t)){const i=VP().findIndex(a=>near(x,y,...a)),an=R.k==='para'&&near(x,y,R.x+Math.cos(R.a)*90/v.z,R.y+Math.sin(R.a)*90/v.z);if(an||i>=0){drag={kind:'ruler',i:an?-1:i};return}}
-  if(t==='select')return startSelect(x,y);if(t==='fx'){drag={kind:'fx',x0:x,y0:y,x,y};rend();return}
+  if(t==='trace')return startTrace(x,y);if(t==='select')return startSelect(x,y);if(t==='fx'){drag={kind:'fx',x0:x,y0:y,x,y};rend();return}
   if(DRAW.includes(t))startStroke(e,t);else if(t==='panel')startPanel(x,y);else if(t==='bubble')startBub(x,y);else if(t==='cut'){drag={kind:'cut',x0:x,y0:y,x,y}}else main.pan=[e.clientX-v.x,e.clientY-v.y]};
 const mv=e=>{if(live){const c=e.getCoalescedEvents?.()||[];for(const q of c.length?c:[e])addPt(q);return}const[x,y]=world(e);
   if(main?.pan){v.x=e.clientX-main.pan[0];v.y=e.clientY-main.pan[1];rend();return}
   if(!drag)return;if(drag.kind==='ruler'){const R=page.ruler;if(drag.i<0){R.a=Math.atan2(y-R.y,x-R.x);const q=Math.round(R.a/(Math.PI/4))*Math.PI/4;if(Math.abs(q-R.a)<.05)R.a=q}else if(drag.i){R.x2=x;R.y2=y}else{R.x=x;R.y=y}rend();return}
-  if(drag.kind==='lasso'||drag.kind==='freeb'){drag.d.push(x,y,1);rend();return}if(drag.sl)return moveSelect(x,y);
+  if(drag.kind==='lasso'||drag.kind==='freeb'){drag.d.push(x,y,1);rend();return}if(drag.sl)return moveSelect(x,y);if(drag.tr)return moveTrace(x,y);
   if(drag.kind==='new'||drag.kind==='cut'||drag.kind==='fx'){drag.x=x;drag.y=y;rend()}else if(drag.b)moveBub(x,y);else movePanel(x,y)};
 const pinch=()=>{const a=[...touches.values()],r=cv.getBoundingClientRect(),x=a.reduce((s,t)=>s+t[0],0)/a.length-r.left,y=a.reduce((s,t)=>s+t[1],0)/a.length-r.top;return{x,y,d:a.length>1?Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1]):0,n:a.length}};
 const regest=()=>{gest=touches.size?{...pinch(),v:{...v},t:gest?.t??performance.now(),max:Math.max(gest?.max||0,touches.size),mv:gest?.mv||0}:null};
@@ -668,6 +683,8 @@ $('torg').onclick=()=>swapImg(toonSrc(toonS),{src0:undefined});
 $('scgo').onclick=()=>{const rows=$('sctx').value.split('\n').map(a=>a.trim()).filter(Boolean);if(!rows.length)return toast('대사를 한 줄에 하나씩 써 주세요');mark();let k=0;const cnt={};for(let t of rows){const m=t.match(/^(\d+)\s*[:.)]\s*(.*)$/);if(m){k=Math.max(0,Math.min(page.panels.length-1,m[1]-1));t=m[2]}if(!t||!page.panels[k])continue;let kind='round';if(/^\(.*\)$/.test(t)){kind='think';t=t.slice(1,-1)}else if(/^\[.*\]$/.test(t)){kind='box';t=t.slice(1,-1)}else if(t[0]==='*'){kind='text';t=t.slice(1).trim()}else if(/!!$/.test(t))kind='shout';
     const b=bb(page.panels[k]),n=cnt[k]=(cnt[k]??-1)+1,w=Math.min(b.w*.8,kind==='box'?340:Math.max(190,Math.min(320,t.length*26))),h=kind==='box'?80:150,x=n%2?b.x+b.w-w-14:b.x+14,y=Math.min(b.y+b.h-h-10,b.y+14+n*(h*.8));page.bubs.push({id:uid(),k:kind,x,y,w,h,t,fs:kind==='text'?64:32,f:kind==='text'||kind==='shout'?'Black Han Sans':'Jua',tail:true,tx:n%2?-40:40,ty:h*(kind==='think'?1.05:.8)})}
   $('dScript').close();changed();fontsFor(page).then(()=>rend());opts();rend();toast('말풍선을 넣었어요. 끌어서 자리를 맞추세요')};
+$('trpic').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const pg=page;try{const c=await readImg(f,1600),g=c.getContext('2d');g.globalCompositeOperation='destination-over';g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);const src=c.toDataURL('image/jpeg',.85);if(!await loadImg(src))throw Error();if(page!==pg)return;
+  const p=curP()||midPanel(),b=p?bb(p):{x:0,y:0,w:sf.W,h:sf.H};mark();page.trace={src,iw:c.width,ih:c.height,x:b.x+b.w/2,y:b.y+b.h/2,z:Math.min(b.w/c.width,b.h/c.height),r:0,a:page.trace?.a??.4,hide:false};S.tool='trace';keep();changed();opts();rend();toast('자리와 크기를 맞춘 뒤 이 위에 그리기를 누르세요')}catch{toast('이 이미지는 열 수 없어요. JPG나 PNG로 넣어 주세요')}};
 $('pic').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const u=URL.createObjectURL(f),im=new Image;im.src=u;await im.decode();const k=Math.min(1,1400/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=im.width*k;c.height=im.height*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);const png=f.type==='image/png'&&f.size<1.5e6,src=c.toDataURL(png?'image/png':'image/jpeg',.85);await loadImg(src);const p=midPanel(),b=bb(p),z=Math.max(b.w/c.width,b.h/c.height);drop([{l:S.photo?1:0,k:'i',src,d:[],iw:c.width,ih:c.height,a:S.photo?.45:1,m:[z,0,0,z,0,0]}],p)}catch{toast('이 사진은 열 수 없어요. JPG나 PNG로 넣어 주세요')}};
 
 /* ---------- 내보내기 ---------- */
