@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ko">
+<html lang="ko" data-ver="4">
 <head>
 <meta charset="utf-8">
 <title>만화 제작소</title>
@@ -24,6 +24,8 @@ svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke
 #top h1{margin:0;font:400 23px/1 "Black Han Sans","Noto Sans KR",sans-serif}
 #title{display:flex;align-items:center;gap:10px;max-width:46vw}
 #title h1{flex:none}
+#newpic{background:var(--hot);color:#fff;min-height:38px;margin-right:6px}
+#upd{background:#fff;color:#161616;min-height:38px}
 @media(max-width:900px){#bookname{display:none}}
 #bookname{overflow:hidden;text-overflow:ellipsis;opacity:.75}
 #top .gap{flex:1 0 8px}
@@ -86,7 +88,8 @@ select{height:44px;border:0;border-radius:8px;padding:0 10px}
 <body>
 <header id="top">
   <button id="title"><h1>만화 제작소</h1><span id="bookname"></span></button>
-  <button id="newpic">새 그림</button>
+  <button id="newpic">＋ 새 그림</button>
+  <button id="upd" hidden>새 버전 받기</button>
   <span class="gap"></span>
   <button id="undo" aria-label="되돌리기"><svg class="i"><path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
   <button id="redo" aria-label="다시 하기"><svg class="i"><path d="m15 14 5-5-5-5M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
@@ -111,7 +114,7 @@ select{height:44px;border:0;border-radius:8px;padding:0 10px}
 <dialog class="dlg" id="dBooks"><div class="hd"><h2>작품</h2><button data-close>닫기</button></div>
   <label>지금 작품 이름 <input type="text" id="bname" maxlength="60"></label>
   <p><button class="go" id="new2">새 그림</button></p>
-  <h3>이 기기의 작품</h3><div id="blist"></div></dialog>
+  <h3>이 기기의 작품</h3><div id="blist"></div><p id="ver"></p></dialog>
 <dialog class="dlg" id="dColor"><div class="hd"><h2>색 고르기</h2><button data-close>닫기</button></div><div id="clr"></div></dialog>
 <dialog class="dlg" id="dLib"><div class="hd"><h2>캐릭터 보관함</h2><button data-close>닫기</button></div>
   <p>담아 둔 그림을 누르면 칸에 들어갑니다. 모든 작품에서 함께 써요.</p>
@@ -671,6 +674,12 @@ $('save').onclick=()=>{$('dSave').showModal();if(db&&as)listCloud()};
   if(!window.claude){dl={async save({filename,data}){const a=document.createElement('a');a.href=URL.createObjectURL(data);a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}};$('chead').hidden=$('cmsg').hidden=true;if(/^https?:$/.test(location.protocol))navigator.serviceWorker?.register('sw.js').catch(()=>0);return}
   use('downloads').then(d=>{dl=d;$('nodl').hidden=!!d;$('dlrow').hidden=!d;$('dlrow').style.display=d?'':'none'});
   [as,db]=await Promise.all([use('assets'),use('db')]);if(as&&db){$('cloud').hidden=false;$('cmsg').textContent='보관하면 다른 기기에서도 불러올 수 있어요.';if($('dSave').open)listCloud()}else $('cmsg').textContent='지금 화면에서는 클라우드 보관을 쓸 수 없어요.'})();
+
+/* ---------- 새 버전 확인: 배포할 때마다 html의 data-ver를 올린다 ---------- */
+const VER=+document.documentElement.dataset.ver;$('ver').textContent='앱 버전 '+VER;
+const check=async()=>{if(window.claude||!/^https?:$/.test(location.protocol)||!navigator.onLine)return;try{const m=(await(await fetch('./',{cache:'no-cache'})).text()).match(/data-ver="(\d+)"/);if(m&&+m[1]>VER)$('upd').hidden=false}catch{}};
+$('upd').onclick=async()=>{await flush();location.reload()};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});setTimeout(check,3000);
 
 /* ---------- 시작 ---------- */
 const size=()=>{dpr=Math.min(devicePixelRatio||1,2.5);const w=stage.clientWidth,h=stage.clientHeight;if(!w)return;cv.width=w*dpr;cv.height=h*dpr;if(page)fit()};
