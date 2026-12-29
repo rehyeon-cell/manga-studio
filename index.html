@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ko" data-ver="8">
+<html lang="ko" data-ver="9">
 <head>
 <meta charset="utf-8">
 <title>만화 제작소</title>
@@ -27,6 +27,7 @@ svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke
 #title h1{flex:none}
 #newpic{background:var(--hot);color:#fff;min-height:38px;margin-right:6px}
 #top button[aria-pressed=true]{background:var(--hot)}
+#top .grp{margin-left:12px}
 #upd{background:#fff;color:#161616;min-height:38px}
 @media(max-width:900px){#bookname{display:none}}
 #bookname{overflow:hidden;text-overflow:ellipsis;opacity:.75}
@@ -101,14 +102,15 @@ select{height:44px;border:0;border-radius:8px;padding:0 10px}
   <span class="gap"></span>
   <button id="undo" aria-label="되돌리기"><svg class="i"><path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
   <button id="redo" aria-label="다시 하기"><svg class="i"><path d="m15 14 5-5-5-5M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
-  <button id="copy">복사</button>
+  <button id="copy" class="grp">복사</button>
   <button id="paste" aria-pressed="false" disabled>붙여넣기</button>
-  <button id="prev" aria-label="이전 쪽"><svg class="i"><path d="m15 5-7 7 7 7"/></svg></button>
+  <button id="layout" class="grp">칸 배치</button>
+  <button id="prev" class="grp" aria-label="이전 쪽"><svg class="i"><path d="m15 5-7 7 7 7"/></svg></button>
   <button id="pages">1 / 1쪽</button>
   <button id="next" aria-label="다음 쪽"><svg class="i"><path d="m9 5 7 7-7 7"/></svg></button>
   <button id="addpage">쪽 추가</button>
-  <button id="layout">칸 배치</button>
-  <button id="save">저장·내보내기</button>
+  <button id="delpage">쪽 삭제</button>
+  <button id="save" class="grp">저장·내보내기</button>
   <button id="full" aria-label="전체 화면"><svg class="i"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
   <claude-share></claude-share>
 </header>
@@ -120,7 +122,7 @@ select{height:44px;border:0;border-radius:8px;padding:0 10px}
   <p>고른 뒤에도 칸 도구로 크기를 마음대로 바꿀 수 있어요. 이미 그린 그림은 순서대로 새 칸에 옮겨지고, 되돌리기도 됩니다.</p>
   <label>칸 사이 간격 <input type="range" id="gut" min="0" max="60"><output id="gutv"></output></label>
   <div class="grid" id="tpls"></div></dialog>
-<dialog class="dlg" id="dPages"><div class="hd"><h2>쪽 관리</h2><button data-close>닫기</button></div><div class="grid" id="pglist"></div></dialog>
+<dialog class="dlg" id="dPages"><div class="hd"><h2>쪽 관리</h2><button data-close>닫기</button></div><div class="grid" id="pglist"></div><div id="ptrash" hidden><h3>지운 쪽</h3><p>최근에 지운 10쪽까지 남아 있어요.</p><div class="grid" id="ptlist"></div></div></dialog>
 <dialog class="dlg" id="dBooks"><div class="hd"><h2>작품</h2><button data-close>닫기</button></div>
   <label>지금 작품 이름 <input type="text" id="bname" maxlength="60"></label>
   <p><button class="go" id="new2">새 그림</button></p>
@@ -346,7 +348,7 @@ let saveT,pend=false,warned=false;
 const flush=async()=>{clearTimeout(saveT);if(!pend||!page)return;pend=false;try{book.t=Date.now();await Promise.all([put('pages',page),put('books',book)])}catch(e){pend=true;if(!warned){warned=true;toast('자동 저장에 실패했어요. 저장·내보내기에서 백업해 주세요')}}};
 const changed=()=>{pend=true;clearTimeout(saveT);saveT=setTimeout(flush,700)};
 addEventListener('pagehide',flush);document.addEventListener('visibilitychange',()=>document.hidden&&flush());
-const btns=()=>{$('undo').disabled=!U.length;$('redo').disabled=!Rd.length;const i=book.order.indexOf(page.id);$('pages').textContent=`${i+1} / ${book.order.length}쪽`;$('prev').disabled=i<1;$('next').disabled=i>=book.order.length-1;$('bookname').textContent=book.title};
+const btns=()=>{$('undo').disabled=!U.length;$('redo').disabled=!Rd.length;const i=book.order.indexOf(page.id);$('pages').textContent=`${i+1} / ${book.order.length}쪽`;$('prev').disabled=i<1;$('delpage').disabled=book.order.length<2;$('next').disabled=i>=book.order.length-1;$('bookname').textContent=book.title};
 
 /* ---------- 쪽·작품 ---------- */
 const fit=()=>{const w=stage.clientWidth,h=stage.clientHeight;if(!sf||!w)return;v.z=Math.min((w-36)/sf.W,(h-36)/sf.H);if(sf.H/sf.W>1.8)v.z=Math.min((w-36)/sf.W,1);v.x=(w-v.f*sf.W*v.z)/2;v.y=Math.max(18,(h-sf.H*v.z)/2);rend()};
@@ -615,7 +617,7 @@ $('copy').onclick=()=>ACT.copy();$('paste').onclick=()=>ACT.paste();$('undo').on
 $('full').onclick=async()=>{try{document.fullscreenElement?await document.exitFullscreen():await document.documentElement.requestFullscreen()}catch{toast('이 화면에서는 전체 화면을 켤 수 없어요')}};
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
 /* 두 번 눌러야 실행되는 삭제 버튼 */
-const twice=(b,f)=>{b.onclick=()=>{if(b._on)return f();const t=b.textContent;b._on=1;b.textContent='정말 삭제';setTimeout(()=>{b._on=0;b.textContent=t},2500)}};
+const twice=(b,f)=>{const t=b.textContent;let T;const off=()=>{clearTimeout(T);b._on=0;b.textContent=t};b.onclick=()=>{if(b._on){off();return f()}b._on=1;b.textContent='정말 삭제';T=setTimeout(off,2500)}};
 const el=(t,txt,f)=>{const e=document.createElement(t);if(txt!=null)e.textContent=txt;if(f)e.onclick=f;return e};
 
 const tpls=()=>{$('gut').value=S.gutter;$('gutv').value=S.gutter;$('tpls').innerHTML=TPL.map((t,i)=>`<button data-i="${i}" aria-label="${rectsOf(t,book.w,book.h,18).length}칸 배치"><svg class="l" viewBox="0 0 ${book.w} ${book.h}"><rect width="${book.w}" height="${book.h}" fill="#fff"/>${rectsOf(t,book.w,book.h,S.gutter).map(r=>`<rect x="${r[0]}" y="${r[1]}" width="${r[2]}" height="${r[3]}" fill="#8ecbe3" stroke="#111" stroke-width="14"/>`).join('')}</svg></button>`).join('')};
@@ -628,8 +630,14 @@ let listing=0;
 const listPages=async()=>{const run=++listing;await flush();$('pglist').replaceChildren();for(const[i,id]of book.order.entries()){const d=el('div');d.className='pg'+(id===page.id?' on':'');const b=el('button',null,()=>{$('dPages').close();showPage(id)});const n=el('span',`${i+1}쪽`);b.append(n);d.append(b);
     const r=el('div');r.className='row';const mvp=async k=>{const j=i+k;if(j<0||j>=book.order.length)return;[book.order[i],book.order[j]]=[book.order[j],book.order[i]];await put('books',book);btns();listPages()};
     const L=el('button','←',()=>mvp(-1)),Rr=el('button','→',()=>mvp(1)),C=el('button','복제',async()=>{const q=structuredClone(await get('pages',id));q.id=uid();await put('pages',q);book.order.splice(i+1,0,q.id);await put('books',book);btns();listPages()}),X=el('button','삭제');L.ariaLabel='앞으로';Rr.ariaLabel='뒤로';
-    twice(X,async()=>{if(book.order.length<2)return toast('마지막 한 쪽은 지울 수 없어요');book.order.splice(i,1);await put('books',book);if(id===page.id){pend=false;clearTimeout(saveT);await showPage(book.order[Math.min(i,book.order.length-1)])}await del('pages',id);btns();listPages()});
-    r.append(L,Rr,C,X);d.append(r);$('pglist').append(d);const pg=await get('pages',id);if(run!==listing)return;if(pg)b.prepend(await picture(pg,.2))}};
+    twice(X,async()=>{await removePage(id);listPages()});
+    r.append(L,Rr,C,X);d.append(r);$('pglist').append(d);const pg=await get('pages',id);if(run!==listing)return;if(pg)b.prepend(await picture(pg,.2))}
+  const old=[];for(const q of[...(book.trash||[])].reverse()){const pg=await get('pages',q.id);if(!pg)continue;const d=el('div');d.className='pg';const b=el('button',null,()=>revive(q));b.append(await picture(pg,.2),el('span','되살리기'));d.append(b);old.push(d)}if(run!==listing)return;$('ptlist').replaceChildren(...old);$('ptrash').hidden=!old.length};
+/* 지운 쪽은 book.trash에 10개까지 남겨 되살릴 수 있게 한다 */
+let paging=false;
+const removePage=async id=>{if(paging)return;if(book.order.length<2)return toast('마지막 한 쪽은 지울 수 없어요');paging=true;try{await flush();const i=book.order.indexOf(id);if(i<0)return;book.order.splice(i,1);const tr=[...(book.trash||[]),{id,i}],gone=tr.splice(0,Math.max(0,tr.length-10));book.trash=tr;await put('books',book);for(const q of gone)await del('pages',q.id);if(id===page.id)await showPage(book.order[Math.min(i,book.order.length-1)]);btns();toast('쪽을 지웠어요. 쪽 번호를 누르면 되살릴 수 있어요')}finally{paging=false}};
+const revive=async q=>{if(paging||!book.trash?.includes(q))return;paging=true;try{book.trash=book.trash.filter(a=>a!==q);book.order.splice(Math.min(q.i,book.order.length),0,q.id);await put('books',book);$('dPages').close();await showPage(q.id);toast('지운 쪽을 되살렸어요')}finally{paging=false}};
+twice($('delpage'),()=>removePage(page.id));
 $('pages').onclick=()=>{$('dPages').showModal();listPages()};
 
 let nfree=true;
@@ -641,7 +649,7 @@ $('newpic').onclick=$('new2').onclick=openNew;$('nkind').onclick=e=>{const b=e.t
 $('nlist').onclick=()=>{$('dNew').close();$('title').click()};
 let making=false;$('sizes').onclick=async e=>{const b=e.target.closest('button');if(!b||making)return;making=true;try{const[,w,h]=SIZES[b.dataset.i],n=(await all('books')).length+1;const k=await newBook($('nname').value.trim()||`새 그림 ${n}`,w,h,tplFor(w,h),nfree);if(!DRAW.includes(S.tool)||S.tool==='eraser'){S.tool='pen';keep()}await openBook(k);$('dNew').close();toast('새 그림을 시작했어요')}catch(x){console.error(x);toast('새 그림을 만들지 못했어요. 저장 공간을 확인해 주세요')}making=false};
 const listBooks=async()=>{await flush();$('bname').value=book.title;const bs=(await all('books')).sort((a,b)=>b.t-a.t);$('blist').replaceChildren(...bs.map(b=>{const d=el('div');d.className='item';const o=el('button',b.id===book.id?'보는 중':'열기',async()=>{if(b.id!==book.id)await openBook(b);$('dBooks').close()});d.append(el('b',b.title),el('small',`${b.order.length}쪽 · ${new Date(b.t).toLocaleDateString('ko')}`),o);
-    if(b.id!==book.id){const x=el('button','삭제');twice(x,async()=>{await del('books',b.id);for(const p of b.order)await del('pages',p);listBooks()});d.append(x)}return d}))};
+    if(b.id!==book.id){const x=el('button','삭제');twice(x,async()=>{await del('books',b.id);for(const p of[...b.order,...(b.trash||[]).map(q=>q.id)])await del('pages',p);listBooks()});d.append(x)}return d}))};
 $('title').onclick=()=>{$('dBooks').showModal();listBooks()};
 $('bname').oninput=e=>{book.title=e.target.value.trim()||'이름 없는 작품';btns();changed()};
 
